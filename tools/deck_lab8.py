@@ -297,7 +297,7 @@ cards(y, [
      ACCENT),
     ("Wyjątki", "Suricata w sieci hosta; systemd-timesyncd zamiast chrony (STIG UBTU-24-100700). Uzasadnione i "
      "zapisane.", AMBER),
-    ("Do panelu OCI", "Martwa reguła SSH w nsg-app z adresem prywatnym 192.168.100.87/32 (nic nie przepuszcza).", LILAC),
+    ("nsg-app", "Usunięta martwa reguła SSH z adresem prywatnym. Zostały tylko port 80 z nsg-lb i ruch wychodzący.", LILAC),
 ], h=150, size=9.5)
 c.showPage()
 

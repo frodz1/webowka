@@ -562,7 +562,7 @@ def l8():
         *bullets([
             "Po zmianach z zewnątrz: strona i API 200, profil bez logowania 401, WAF 403, wejście prosto na LB i VM: timeout.",
             "Wyjątki: Suricata (sieć hosta) i systemd-timesyncd zamiast chrony (STIG UBTU-24-100700).",
-            "Do usunięcia w panelu OCI: martwa reguła SSH w nsg-app z adresem prywatnym 192.168.100.87/32.",
+            "Usunięta martwa reguła SSH w nsg-app (adres prywatny); zostały tylko port 80 z nsg-lb i ruch wychodzący.",
         ]),
         Spacer(1, 3),
         P("Kontenery spełniają wybrane punkty CIS Docker lokalnie i na produkcji, a sieć OCI dopuszcza ruch tylko przez "
