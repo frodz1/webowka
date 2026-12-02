@@ -7,8 +7,9 @@ RUN npm run build
 
 FROM caddy:2-alpine
 LABEL org.opencontainers.image.source="https://github.com/frodz1/webowka"
-# Port 8080 nie wymaga capability nadawanej przez obraz bazowy.
-RUN setcap -r /usr/bin/caddy \
+# Aktualizujemy pakiety Alpine. Port 8080 nie wymaga dodatkowego uprawnienia.
+RUN apk upgrade --no-cache \
+    && setcap -r /usr/bin/caddy \
     && addgroup -S -g 10001 caddy \
     && adduser -S -D -H -u 10001 -G caddy caddy
 COPY Caddyfile /etc/caddy/Caddyfile
