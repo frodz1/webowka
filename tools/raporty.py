@@ -1,4 +1,4 @@
-"""Generator raportów projektowych QuestLog (L1, L5, L6, L7), każdy na 2 strony A4.
+"""Generator raportów projektowych QuestLog (L1, L5, L6, L7, L8), każdy na 2 strony A4.
 
 Uruchom z katalogu głównego repo: python3 tools/raporty.py
 """
@@ -478,9 +478,104 @@ def l7():
     ]
 
 
+# --------------------------------------------------------------------------- L8
+def l8():
+    ok, fail, exc = sev("OK"), sev("ERROR"), sev("WARN")
+    return [
+        *header("Zabezpieczenia infrastruktury: konfiguracja komponentów według CIS, STIG, dobrych praktyk i zaleceń "
+                "producentów", [
+                    ("Zespół", TEAM),
+                    ("Repozytorium", "github.com/frodz1/webowka · PR #19–#22, docs/lab8-hardening.md, docs/lab8-wyniki/"),
+                    ("Środowisko", "OCI Frankfurt: app1 i app2 (Ubuntu 24.04.5 LTS, aarch64, Docker 29.1.3), load "
+                     "balancer, Cloudflare"),
+                    ("Data", "2 grudnia 2026 · wersja 1.0")]),
+
+        section("01", "Cel i dobór standardów"),
+        P("Komponenty QuestLog skonfigurowano i sprawdzono według czterech źródeł. Standard dobrano do wersji odczytanej "
+          "na obu VM (skrypt " + code("tools/audit-vm.sh") + ", linie SYSTEM i DOCKER_ACCESS)."),
+        Spacer(1, 3),
+        table(["Źródło", "Dokument i zakres"], [
+            ["<b>CIS</b>", "CIS Docker Benchmark v1.9.0 (Docker 29.x) dla kontenerów; CIS Ubuntu Linux 24.04 LTS v1.0.0, "
+             "Level 1 – Server dla systemu VM"],
+            ["<b>STIG</b>", "DISA Canonical Ubuntu 24.04 LTS STIG Ver 1 Rel 6 (14.05.2026). Dla Docker Engine CE DISA nie "
+             "publikuje STIG, więc kontenery oceniamy według CIS (NOT_APPLICABLE)"],
+            ["<b>Dobre praktyki</b>", "Sekrety poza obrazem i szablonem startowym, .dockerignore, skan Trivy, kontrola "
+             "hardeningu w CI, limity zasobów i rotacja logów"],
+            ["<b>Producenci</b>", "Oracle (Compute, Networking, IMDS, IAM), Docker Engine, OpenSSH, Ubuntu Security, "
+             "cloud-init, Cloudflare (zakresy IP)"],
+        ], [30, 144]),
+
+        section("02", "Kontenery (CIS Docker 1.9.0)"),
+        table(["Punkt", "Konfiguracja", "Wynik lokalnie i na app1/app2"], [
+            ["4.1", "Caddy jako " + code("caddy") + " (port 8080 w kontenerze), Gunicorn jako " + code("app"),
+             ok + " UID 10001 i 999"],
+            ["5.4, 5.26", code("cap_drop: [ALL]") + ", " + code("no-new-privileges"), ok + " CapEff 0, NoNewPrivs 1"],
+            ["5.13", "Główny system plików tylko do odczytu, zapis w " + code("tmpfs"), ok + " ReadonlyRootfs=true"],
+            ["5.11, 5.29", "Pamięć 384 / 128 MiB, 128 procesów; logi 3 × 10 MB", ok + " odczyt docker inspect"],
+            ["5.22, 5.2", "Seccomp (profil wbudowany), AppArmor " + code("docker-default"), ok + " Seccomp 2, profil aktywny"],
+            ["5.9, 5.10, 5.32", "Osobna sieć Compose, publikowany tylko port frontendu, bez docker.sock",
+             ok + " backend bez portu"],
+            ["1.1.2, 3.15–3.16", "Gniazdo " + code("root:docker 660") + ", w grupie docker tylko runner gha", ok],
+            ["Suricata", "Sieć hosta i NET_RAW/NET_ADMIN/SYS_NICE do przechwytywania pakietów (AF_PACKET)",
+             exc + " wyjątek uzasadniony"],
+        ], [26, 98, 50]),
+
+        section("03", "System VM (CIS Ubuntu 24.04 i STIG)"),
+        table(["Kontrola", "Stan na app1 i app2", "Wynik"], [
+            ["CIS 5.1.19–5.1.22 · UBTU-24-300031", "PermitRootLogin było " + code("without-password") + "; poprawione "
+             "plikiem " + code("00-questlog-l8.conf") + ": root, hasła i puste hasła wyłączone", ok + " po poprawce"],
+            ["UBTU-24-400110", "Hasło roota zablokowane (passwd -S: L)", ok],
+            ["CIS 1.2.2.1", "Zainstalowane poprawki (app1: 11 pakietów, app2: util-linux); restart po kolei, obie VM "
+             "na jądrze 7.0.0-1017, load balancer OK", ok + " po poprawce"],
+            ["CIS 1.3.1.1 · UBTU-24-100500/-100510", "AppArmor aktywny, 28 profili w trybie enforce", ok],
+            ["UBTU-24-100310 · CIS 4.1.1", "Zamiast ufw: iptables z obrazu OCI, wejście tylko 22, 80, ICMP", ok + " inna zapora"],
+            ["UBTU-24-700400", "Ubuntu 24.04.5 LTS, wsparcie do 2029", ok],
+            ["CIS 2.3.1.1 · UBTU-24-100700", "Jeden demon czasu (systemd-timesyncd, zsynchronizowany); STIG chce chrony",
+             ok + " CIS / " + exc + " STIG"],
+            ["CIS 5.1.1, 5.1.5, 5.1.7, 5.1.13, 5.1.16", "Było: sshd_config 644, brak banera, ClientAliveInterval 0, "
+             "LoginGraceTime 120, MaxAuthTries 6. Teraz " + code("01-questlog-cis.conf") + " i tryb 600", ok + " po poprawce"],
+            ["CIS 2.1.12 · UBTU-24-700320", "rpcbind zamaskowany (port 111 zamknięty); APT usuwa stare jądra",
+             ok + " po poprawce"],
+        ], [44, 98, 32]),
+
+        section("04", "Oracle Cloud i Cloudflare"),
+        table(["Obszar", "Stan odczytany przez OCI CLI 2.12.2026", "Wynik"], [
+            ["IMDS", "Obie instancje: tylko IMDSv2 (legacy endpoints wyłączone)", ok],
+            ["Load balancer", "Backend set: oba serwery OK, port 80, kontrola /api/health; HTTPS 443 z Origin CA, "
+             "80 → przekierowanie", ok],
+            ["nsg-lb", "443 tylko z 15 zakresów Cloudflare, lista identyczna z cloudflare.com/ips-v4", ok],
+            ["nsg-app, Security List", "Port 80 tylko z nsg-lb; SSH tylko z 2 adresów /32; poza tym ICMP", ok],
+            ["IAM", "Jedna polityka (Administrators, 1 użytkownik); brak grup dynamicznych", ok],
+            ["Obejście Cloudflare", "curl prosto na IP LB (443) i VM (80): timeout; domena → adresy Cloudflare", ok],
+        ], [34, 108, 32]),
+
+        section("05", "Weryfikacja i dowody"),
+        *bullets([
+            "Audyt obu VM przed i po poprawkach: " + code("docs/lab8-wyniki/app{1,2}-audyt-{przed,po}.txt") + ". "
+            "Skrypt dostał nowy test REBOOT (oczekujący restart po aktualizacji jądra).",
+            "CI dla merge PR #22: wszystkie zadania zielone, w tym kontrola hardeningu w " + code("smoke") + " i "
+            "wdrożenie na app1 i app2. Lokalnie 32 testy backendu i skan Trivy obu obrazów.",
+            code("cloud-init schema") + " dla " + code("tools/cloud-init.yaml") + ": Valid schema (cloud-init z Ubuntu 24.04).",
+        ]),
+
+        section("06", "Wyjątki i podsumowanie"),
+        *bullets([
+            "Po zmianach z zewnątrz: strona i API 200, profil bez logowania 401, WAF 403, wejście prosto na LB i VM: timeout.",
+            "Wyjątki: Suricata (sieć hosta) i systemd-timesyncd zamiast chrony (STIG UBTU-24-100700).",
+            "Do usunięcia w panelu OCI: martwa reguła SSH w nsg-app z adresem prywatnym 192.168.100.87/32.",
+        ]),
+        Spacer(1, 3),
+        P("Kontenery spełniają wybrane punkty CIS Docker lokalnie i na produkcji, a sieć OCI dopuszcza ruch tylko przez "
+          "Cloudflare i load balancer. Audyt systemu według CIS i STIG wykrył m.in. logowanie roota kluczem, brakujące "
+          "poprawki, oczekujący restart i zbędny rpcbind. Wszystkie znaleziska poprawiono 2 grudnia, a audyt po "
+          "zmianach nie pokazuje żadnego FAIL."),
+    ]
+
+
 if __name__ == "__main__":
     build("QuestLog_raport.pdf", "L1 · Wybór aplikacji do implementacji", l1())
     shutil.copy("QuestLog_raport.pdf", "tools/QuestLog_raport.pdf")
     build("QuestLog_raport_L5.pdf", "L5 · Proces CI/CD", l5())
     build("QuestLog_raport_L6.pdf", "L6 · Bezpieczeństwo CI/CD", l6())
     build("QuestLog_raport_L7.pdf", "L7 · Elementy bezpieczeństwa", l7())
+    build("QuestLog_raport_L8.pdf", "L8 · Zabezpieczenia infrastruktury", l8())

@@ -153,6 +153,18 @@ audit_apt() {
 }
 audit_apt
 
+# Zainstalowana poprawka jądra lub libc działa dopiero po restarcie.
+case "$os_id" in
+  ubuntu|debian)
+    if [ -e /var/run/reboot-required ]; then
+      pkgs=$(sort -u /var/run/reboot-required.pkgs 2>/dev/null | tr '\n' ' ')
+      result REBOOT FAIL 'brak oczekującego restartu' "wymagany przez: ${pkgs:-brak listy}; jądro $(uname -r)" \
+        'CIS Ubuntu 24.04, 1.2.2.1'
+    else
+      result REBOOT PASS 'brak oczekującego restartu' "brak; jądro $(uname -r)" 'CIS Ubuntu 24.04, 1.2.2.1'
+    fi ;;
+esac
+
 env_file=/opt/questlog/tools/.env
 env_ref='QuestLog, GitHub Actions production'
 env_metadata=
