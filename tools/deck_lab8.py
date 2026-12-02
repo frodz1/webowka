@@ -239,17 +239,17 @@ bullets(y, [
 c.showPage()
 
 # ------------------------------------------------- 5. system VM
-y = slide("System VM: CIS Ubuntu 24.04 i STIG", "app1 i app2, po poprawkach 2.12.2026")
+y = slide("System VM: CIS Ubuntu 24.04 i STIG", "app1 i app2, po poprawkach i restarcie 2.12.2026")
 table_rows(y, [
     ("CIS 5.1.19–22 · UBTU-24-300031", "root i hasła w SSH wyłączone", "PASS po poprawce", TEAL),
     ("UBTU-24-400110", "hasło roota zablokowane", "PASS", TEAL),
-    ("CIS 1.2.2.1", "poprawki security zainstalowane", "PASS", TEAL),
-    ("CIS 1.2.2.1 (restart)", "jądro 7.0 czeka na restart", "FAIL", RED),
+    ("CIS 1.2.2.1", "poprawki security zainstalowane", "PASS po poprawce", TEAL),
+    ("CIS 1.2.2.1 (restart)", "obie VM na jądrze 7.0.0-1017", "PASS po restarcie", TEAL),
     ("CIS 1.3.1.1 · UBTU-24-100510", "AppArmor aktywny", "PASS", TEAL),
     ("UBTU-24-100310", "iptables zamiast ufw: wejście 22, 80", "PASS", TEAL),
     ("CIS 2.3.1.1 · UBTU-24-100700", "timesyncd zamiast chrony", "wyjątek STIG", AMBER),
-    ("CIS 5.1.1, 5.1.5, 5.1.7, 5.1.13…", "baner, timeouty, MaxAuthTries", "FAIL, plan", RED),
-    ("CIS 2.1.12", "rpcbind włączony (bez NFS)", "FAIL, plan", RED),
+    ("CIS 5.1.1, 5.1.5, 5.1.7, 5.1.13…", "baner, timeouty, MaxAuthTries 4", "PASS po poprawce", TEAL),
+    ("CIS 2.1.12 · UBTU-24-700320", "rpcbind wyłączony, stare jądra usuwane", "PASS po poprawce", TEAL),
 ], [66, 290, 540], rh=26, size=9.5)
 c.showPage()
 
@@ -258,20 +258,20 @@ y = slide("Co poprawiliśmy", "przed i po, z kontrolą logowania")
 box(48, y - 120, 300, 128, white, EDGE)
 text(66, y - 18, "Przed", 15, "B", SLATE)
 yy = y - 44
-for r in ["PermitRootLogin without-password", "app1: 11 pakietów security do instalacji",
-          "audyt nie wykrywał oczekującego restartu", "brak wyników VM i OCI w dokumentacji"]:
+for r in ["PermitRootLogin without-password", "11 pakietów security, stare jądro 6.17",
+          "SSH: brak banera, MaxAuthTries 6, bez timeoutów", "rpcbind włączony, stare jądra na dysku"]:
     text(66, yy, "·  " + r, 10, "R", SLATE)
     yy -= 18
 box(372, y - 120, 300, 128, white, TEAL, lw=1.6)
 text(390, y - 18, "Po", 15, "B", TEAL)
 yy = y - 44
-for r in ["00-questlog-l8.conf: PermitRootLogin no", "APT_SECURITY: PASS na obu VM",
-          "nowy test REBOOT w audit-vm.sh", "docs/lab8-wyniki: audyt przed i po"]:
+for r in ["00-questlog-l8.conf: PermitRootLogin no", "0 pakietów, jądro 7.0 (REBOOT: PASS)",
+          "01-questlog-cis.conf: CIS 5.1.x", "rpcbind zamaskowany, czyszczenie APT"]:
     text(390, yy, "·  " + r, 10, "R", INK)
     yy -= 18
 bullets(y - 148, [
     "SSH: sshd -t, odczyt sshd -T -C, przeładowanie i nowe logowanie kluczem przy otwartej sesji zapasowej.",
-    "Aktualizacje przez unattended-upgrade (tylko źródło security); kontenery nie wymagały restartu.",
+    "Restart po kolei (app2, potem app1); load balancer cały czas miał sprawny serwer, strona działała.",
 ], TEAL, size=10)
 c.showPage()
 
@@ -290,14 +290,14 @@ table_rows(y, [
 c.showPage()
 
 # ------------------------------------------------- 8. dalej
-y = slide("Co zostało", "opisane w docs/lab8-hardening.md")
+y = slide("Wyjątki i weryfikacja", "stan po zmianach, 2.12.2026")
 cards(y, [
-    ("Restart VM", "Po kolei: app2, sprawdzenie load balancera, potem app1. Jądro 7.0 i nowa libc6 zaczną działać.",
-     AMBER),
-    ("SSH z CIS 5.1.x", "01-questlog-cis.conf: LoginGraceTime 60, MaxAuthTries 4, ClientAlive, baner; "
-     "sshd_config w trybie 600.", ACCENT),
-    ("rpcbind, jądra", "Wyłączenie rpcbind (brak NFS) i automatyczne usuwanie starych jąder przez unattended-upgrades.", TEAL),
-    ("Wyjątki", "Suricata w sieci hosta, systemd-timesyncd zamiast chrony: uzasadnione i zapisane.", LILAC),
+    ("Z zewnątrz", "Strona i API 200, profil bez logowania 401, WAF 403, wejście prosto na LB i VM: timeout.", TEAL),
+    ("Audyt po", "Obie VM: brak FAIL. MANUAL tylko tam, gdzie ocenia człowiek (reguły SSH Match, porty, grupa docker).",
+     ACCENT),
+    ("Wyjątki", "Suricata w sieci hosta; systemd-timesyncd zamiast chrony (STIG UBTU-24-100700). Uzasadnione i "
+     "zapisane.", AMBER),
+    ("Do panelu OCI", "Martwa reguła SSH w nsg-app z adresem prywatnym 192.168.100.87/32 (nic nie przepuszcza).", LILAC),
 ], h=150, size=9.5)
 c.showPage()
 

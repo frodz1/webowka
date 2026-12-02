@@ -525,17 +525,17 @@ def l8():
             ["CIS 5.1.19–5.1.22 · UBTU-24-300031", "PermitRootLogin było " + code("without-password") + "; poprawione "
              "plikiem " + code("00-questlog-l8.conf") + ": root, hasła i puste hasła wyłączone", ok + " po poprawce"],
             ["UBTU-24-400110", "Hasło roota zablokowane (passwd -S: L)", ok],
-            ["CIS 1.2.2.1", "app1: 11 pakietów security (python3.12, git, jq, libicu74…) zainstalowane 2.12. "
-             "Obie VM czekają na restart do jądra 7.0", ok + " pakiety / " + fail + " restart"],
+            ["CIS 1.2.2.1", "Zainstalowane poprawki (app1: 11 pakietów, app2: util-linux); restart po kolei, obie VM "
+             "na jądrze 7.0.0-1017, load balancer OK", ok + " po poprawce"],
             ["CIS 1.3.1.1 · UBTU-24-100500/-100510", "AppArmor aktywny, 28 profili w trybie enforce", ok],
             ["UBTU-24-100310 · CIS 4.1.1", "Zamiast ufw: iptables z obrazu OCI, wejście tylko 22, 80, ICMP", ok + " inna zapora"],
             ["UBTU-24-700400", "Ubuntu 24.04.5 LTS, wsparcie do 2029", ok],
             ["CIS 2.3.1.1 · UBTU-24-100700", "Jeden demon czasu (systemd-timesyncd, zsynchronizowany); STIG chce chrony",
              ok + " CIS / " + exc + " STIG"],
-            ["CIS 5.1.1, 5.1.5, 5.1.7, 5.1.13, 5.1.16", "sshd_config 644, brak banera, ClientAliveInterval 0, "
-             "LoginGraceTime 120, MaxAuthTries 6", fail + " plan poprawki"],
-            ["CIS 2.1.12 · UBTU-24-700320", "rpcbind włączony (bez NFS, port zablokowany); APT nie usuwa starych jąder",
-             fail + " plan poprawki"],
+            ["CIS 5.1.1, 5.1.5, 5.1.7, 5.1.13, 5.1.16", "Było: sshd_config 644, brak banera, ClientAliveInterval 0, "
+             "LoginGraceTime 120, MaxAuthTries 6. Teraz " + code("01-questlog-cis.conf") + " i tryb 600", ok + " po poprawce"],
+            ["CIS 2.1.12 · UBTU-24-700320", "rpcbind zamaskowany (port 111 zamknięty); APT usuwa stare jądra",
+             ok + " po poprawce"],
         ], [44, 98, 32]),
 
         section("04", "Oracle Cloud i Cloudflare"),
@@ -558,18 +558,17 @@ def l8():
             code("cloud-init schema") + " dla " + code("tools/cloud-init.yaml") + ": Valid schema (cloud-init z Ubuntu 24.04).",
         ]),
 
-        section("06", "Pozostałe działania i podsumowanie"),
+        section("06", "Wyjątki i podsumowanie"),
         *bullets([
-            "Restart app2, a potem app1 (jądro 7.0, libc6); load balancer utrzymuje usługę na drugiej VM.",
-            "Plik " + code("01-questlog-cis.conf") + " z ustawieniami SSH z CIS 5.1.x, wyłączenie rpcbind, "
-            "czyszczenie starych jąder; polecenia i wycofanie w docs/lab8-hardening.md.",
-            "Wyjątki: Suricata (sieć hosta) i systemd-timesyncd zamiast chrony.",
+            "Po zmianach z zewnątrz: strona i API 200, profil bez logowania 401, WAF 403, wejście prosto na LB i VM: timeout.",
+            "Wyjątki: Suricata (sieć hosta) i systemd-timesyncd zamiast chrony (STIG UBTU-24-100700).",
+            "Do usunięcia w panelu OCI: martwa reguła SSH w nsg-app z adresem prywatnym 192.168.100.87/32.",
         ]),
         Spacer(1, 3),
         P("Kontenery spełniają wybrane punkty CIS Docker lokalnie i na produkcji, a sieć OCI dopuszcza ruch tylko przez "
-          "Cloudflare i load balancer. Audyt systemu według CIS i STIG wykrył dwa problemy: logowanie roota kluczem "
-          "i brakujące poprawki na app1. Oba zostały poprawione 2 grudnia. Pozostałe punkty mają opisaną poprawkę "
-          "i czekają na okno serwisowe."),
+          "Cloudflare i load balancer. Audyt systemu według CIS i STIG wykrył m.in. logowanie roota kluczem, brakujące "
+          "poprawki, oczekujący restart i zbędny rpcbind. Wszystkie znaleziska poprawiono 2 grudnia, a audyt po "
+          "zmianach nie pokazuje żadnego FAIL."),
     ]
 
 

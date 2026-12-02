@@ -42,7 +42,7 @@ Lokalny PostgreSQL zapisuje dane i dziennik transakcji w wolumenie `pgdata`. Pro
 
 ### Maszyny app1 i app2
 
-2 grudnia 2026 uruchomiliśmy audyt na obu VM przez SSH, poprawiliśmy wykryte problemy i powtórzyliśmy audyt. Pełne wyniki są w katalogu [lab8-wyniki](lab8-wyniki/): stan przed poprawkami (`*-audyt-przed.txt`) i po nich (`*-audyt-po.txt`).
+2 grudnia 2026 uruchomiliśmy audyt na obu VM przez SSH, poprawiliśmy wykryte problemy, zrestartowaliśmy obie maszyny i powtórzyliśmy audyt. Pełne wyniki są w katalogu [lab8-wyniki](lab8-wyniki/): stan przed poprawkami (`*-audyt-przed.txt`) i po nich (`*-audyt-po.txt`).
 
 | Maszyna | `SYSTEM` | `DOCKER_ACCESS` |
 | --- | --- | --- |
@@ -50,8 +50,14 @@ Lokalny PostgreSQL zapisuje dane i dziennik transakcji w wolumenie `pgdata`. Pro
 | app2 (10.0.0.183) | Ubuntu 24.04.5 LTS, aarch64 | Docker 29.1.3 |
 
 - **Kontenery na produkcji.** Na obu VM `docker inspect` i `/proc/1/status` potwierdziły to samo, co lokalnie: użytkownicy `app` (UID 999) i `caddy` (UID 10001), system plików tylko do odczytu, `CapDrop [ALL]`, `CapEff 0`, `NoNewPrivs 1`, `Seccomp 2`, profil AppArmor `docker-default`, limity 384 i 128 MiB, 128 procesów, rotacja logów 3 × 10 MB. Żaden kontener nie montuje `docker.sock`.
-- **Poprawione 2 grudnia.** `PermitRootLogin` miało wartość `without-password` na obu VM. Dodaliśmy plik `/etc/ssh/sshd_config.d/00-questlog-l8.conf` według procedury z sekcji poniżej, sprawdziliśmy składnię i nowe logowanie kluczem. Na `app1` czekało 11 pakietów z poprawkami bezpieczeństwa (m.in. python3.12, git, jq, libicu74), zainstalowaliśmy je przez `unattended-upgrade`. Kontenery nie wymagały restartu.
-- **Do zrobienia: restart obu VM.** Obie maszyny działają na jądrze 6.17.0-1020, a zainstalowane jest 7.0.0-1017 i nowsza `libc6`. Poprawki zadziałają dopiero po restarcie (wynik `REBOOT`, dodany do skryptu audytu). Restart najlepiej wykonać po kolei: najpierw jedna VM, sprawdzenie stanu w load balancerze, potem druga.
+- **Poprawione 2 grudnia.** Wszystkie zmiany wykonaliśmy według procedur z sekcji [Jak poprawić ustawienia](#jak-poprawić-ustawienia-gdy-audyt-wykaże-problem), z kontrolą składni i nowym logowaniem kluczem przy otwartej sesji zapasowej.
+  - `PermitRootLogin` miało wartość `without-password`. Teraz `no` (plik `00-questlog-l8.conf`).
+  - Pozostałe ustawienia SSH z CIS 5.1.x (plik `01-questlog-cis.conf`) i `sshd_config` w trybie `600`.
+  - `rpcbind` wyłączony i zamaskowany. Port 111 już nie nasłuchuje.
+  - `unattended-upgrades` usuwa nieużywane pakiety i stare jądra. Po restarcie zostały tylko jądra 7.0.0-1017 i 6.17 (zapasowe).
+  - Poprawki bezpieczeństwa: na app1 11 pakietów (m.in. python3.12, git, jq, libicu74), na app2 po restarcie pakiety util-linux.
+  - Restart po kolei: app2, sprawdzenie load balancera, potem app1. Obie VM działają na jądrze 7.0.0-1017, wynik `REBOOT` (nowy w skrypcie audytu) to PASS, a w load balancerze oba serwery mają stan OK.
+- **Po zmianach z zewnątrz.** Strona i `/api/health` zwracają 200, `/api/tags` 200, profil bez logowania 401, WAF blokuje `?q=<script>` (403). Połączenia prosto na IP load balancera i obu VM kończą się timeoutem.
 - **Walidacja cloud-init.** `cloud-init schema -c tools/cloud-init.yaml --annotate` na app2 (cloud-init z Ubuntu 24.04) zwrócił `Valid schema`.
 - **CI.** Przebieg GitHub Actions dla merge PR #22 zakończył się sukcesem we wszystkich zadaniach, łącznie z kontrolą hardeningu w `smoke` i wdrożeniem na obie VM. [Przebieg CI](https://github.com/frodz1/webowka/actions/runs/46847110538)
 
@@ -80,16 +86,16 @@ Benchmark to lista ustawień do sprawdzenia. W tym laboratorium korzystamy z wyb
 | Gniazdo Dockera w kontenerze | CIS Docker 1.9.0 | 5.32 | Aplikacja nie montuje gniazda Dockera | Lista miejsc montowania | PASS lokalnie i na VM | Brak `docker.sock` we wszystkich kontenerach |
 | Suricata | CIS Docker 1.9.0 | 5.10, 5.4 | Sieć hosta i dodatkowe uprawnienia | Przegląd Compose | Wyjątek | Monitoruje fizyczny interfejs VM przez AF_PACKET |
 | Wersja systemu | STIG Ubuntu 24.04 V1R6 | UBTU-24-700400 (V-278917) | Wspierane wydanie | `/etc/lsb-release`, wynik `SYSTEM` | PASS | Ubuntu 24.04.5 LTS, wsparcie standardowe do 2029 |
-| Poprawki systemu | CIS Ubuntu 24.04 1.0.0 | 1.2.2.1 | Zainstalowane poprawki bezpieczeństwa | Wyniki `APT_*` i `REBOOT` | PASS pakiety, FAIL restart | app1 miał 11 pakietów do aktualizacji, zainstalowane 2.12. Obie VM czekają na restart do jądra 7.0 |
+| Poprawki systemu | CIS Ubuntu 24.04 1.0.0 | 1.2.2.1 | Zainstalowane poprawki bezpieczeństwa | Wyniki `APT_*` i `REBOOT` | PASS po poprawce | Przed: app1 11 pakietów, obie VM bez restartu do jądra 7.0. Po: 0 pakietów, jądro 7.0.0-1017 |
 | Logowanie SSH | CIS Ubuntu 24.04 1.0.0 · STIG V1R6 | CIS 5.1.19, 5.1.20, 5.1.21, 5.1.22 · UBTU-24-300031 (V-270717, CAT I) | `PermitEmptyPasswords no`, `PermitRootLogin no`, `PermitUserEnvironment no`, `UsePAM yes`, bez haseł | `sshd -T -C`, wyniki `SSH_*` | PASS po poprawce | Było `PermitRootLogin without-password`. Poprawka w `00-questlog-l8.conf` |
 | Konto root | STIG V1R6 | UBTU-24-400110 (V-270724) | Hasło roota zablokowane | `passwd -S root` | PASS | Stan `L`. Klucz roota z obrazu OCI kończy się komunikatem „login as ubuntu” |
-| Pozostałe ustawienia SSH | CIS Ubuntu 24.04 1.0.0 | 5.1.1, 5.1.5, 5.1.7, 5.1.13, 5.1.16 | `sshd_config` w trybie `600`, baner, `ClientAlive*`, `LoginGraceTime` do 60 s, `MaxAuthTries` do 4 | `stat`, `sshd -T` | FAIL | `644`, `banner none`, `ClientAliveInterval 0`, `LoginGraceTime 120`, `MaxAuthTries 6`. Poprawka w [sekcji niżej](#pozostałe-ustawienia-ssh-z-cis) |
+| Pozostałe ustawienia SSH | CIS Ubuntu 24.04 1.0.0 | 5.1.1, 5.1.5, 5.1.7, 5.1.13, 5.1.16 | `sshd_config` w trybie `600`, baner, `ClientAlive*`, `LoginGraceTime` do 60 s, `MaxAuthTries` do 4 | `stat`, `sshd -T` | PASS po poprawce | Było `644`, `banner none`, `ClientAliveInterval 0`, `LoginGraceTime 120`, `MaxAuthTries 6`. Poprawka w [`01-questlog-cis.conf`](#pozostałe-ustawienia-ssh-z-cis) |
 | AppArmor w systemie | CIS Ubuntu 24.04 1.0.0 · STIG V1R6 | CIS 1.3.1.1 · UBTU-24-100500, UBTU-24-100510 | AppArmor zainstalowany i aktywny | `aa-status` | PASS | 127 profili, 28 w trybie enforce, 9 w complain |
-| Usługi sieciowe | CIS Ubuntu 24.04 1.0.0 | 2.1.12 | `rpcbind` nieużywany | `systemctl is-enabled`, `findmnt` | FAIL | `rpcbind` włączony jako zależność `nfs-common`, brak montowań NFS. Port 111 blokuje iptables hosta i OCI |
+| Usługi sieciowe | CIS Ubuntu 24.04 1.0.0 | 2.1.12 | `rpcbind` nieużywany | `systemctl is-enabled`, `findmnt`, `ss` | PASS po poprawce | Był włączony jako zależność `nfs-common` bez montowań NFS. Teraz `masked`, port 111 nie nasłuchuje |
 | Zapora hosta | STIG V1R6 · CIS Ubuntu 24.04 1.0.0 | UBTU-24-100310 (V-270655) · 4.1.1 | `ufw` albo inna aktywna zapora | `iptables -S`, `netfilter-persistent` | PASS, inna zapora | `ufw` nie jest zainstalowany. Reguły iptables z obrazu OCI: wejście 22, 80 i ICMP, reszta `REJECT` |
 | Synchronizacja czasu | CIS Ubuntu 24.04 1.0.0 · STIG V1R6 | CIS 2.3.1.1, 2.3.2.2 · UBTU-24-100010, UBTU-24-100700 | Jeden demon czasu. STIG wymaga `chrony` zamiast `systemd-timesyncd` | `dpkg`, `systemctl`, wynik `TIME` | PASS CIS, wyjątek STIG | `systemd-timesyncd` z obrazu OCI, `NTPSynchronized=yes`. Zmiana na `chrony` nie jest potrzebna do działania usługi |
-| Czyszczenie pakietów | STIG V1R6 | UBTU-24-700320 (V-270773) | `Remove-Unused-Dependencies` i `Remove-Unused-Kernel-Packages` w `50unattended-upgrades` | `apt-config dump` | FAIL | Brak ustawień. Stare jądra 7.0.0-1013 i -1016 zostają na dysku |
-| Firewall i porty | OCI Networking, Docker Engine | Filtrowanie ruchu | Reguły hosta i OCI | Wyniki `FIREWALL`, `PORTS`, `DOCKER_PORTS` | PASS | Z zewnątrz tylko 22 (2 adresy) w OCI i 80 z load balancera. `rpcbind` i DNS nasłuchują, ale są zablokowane |
+| Czyszczenie pakietów | STIG V1R6 | UBTU-24-700320 (V-270773) | `Remove-Unused-Dependencies` i `Remove-Unused-Kernel-Packages` w `50unattended-upgrades` | `grep` w `50unattended-upgrades` | PASS po poprawce | Oba ustawienia `true`. Stare jądra 7.0.0-1013 i -1016 usunięte |
+| Firewall i porty | OCI Networking, Docker Engine | Filtrowanie ruchu | Reguły hosta i OCI | Wyniki `FIREWALL`, `PORTS`, `DOCKER_PORTS` | PASS | Z zewnątrz tylko 22 (2 adresy) w OCI i 80 z load balancera. Lokalnie nasłuchuje jeszcze tylko DNS na `127.0.0.53` |
 | Oracle Cloud | Zalecenia Oracle dla Compute i Networking | Źródła ruchu, dostęp IAM i IMDSv2 | Ustawienia w OCI | Odczyt przez OCI CLI 2.12, [checklista poniżej](#co-sprawdzić-w-panelu-oracle-cloud) | PASS | Wszystkie 5 punktów checklisty spełnione |
 
 UID to numer użytkownika, a PID to numer procesu. **PASS dotyczy tylko danego punktu i środowiska, w którym go sprawdziliśmy.**
@@ -164,7 +170,7 @@ Zapisz datę i wynik oddzielnie dla każdej VM. Przed udostępnieniem dowodów z
 
 ## Jak poprawić ustawienia, gdy audyt wykaże problem
 
-Najpierw zapisz wynik audytu i uzgodnij okno prac. Wykonaj odpowiednią poprawkę dopiero po potwierdzeniu problemu na danej maszynie. 2 grudnia 2026 na obu VM wykonaliśmy poprawkę SSH (`PermitRootLogin`) i aktualizację pakietów. Poprawka `.env` nie była potrzebna. Pozostałe czynności z tej sekcji czekają na decyzję zespołu.
+Najpierw zapisz wynik audytu i uzgodnij okno prac. Wykonaj odpowiednią poprawkę dopiero po potwierdzeniu problemu na danej maszynie. 2 grudnia 2026 na obu VM wykonaliśmy wszystkie poprawki z tej sekcji poza `.env`, której nie trzeba było zmieniać.
 
 ### Plik .env ma niewłaściwego właściciela lub uprawnienia
 
@@ -243,16 +249,16 @@ LoginGraceTime 60
 MaxAuthTries 4
 ClientAliveInterval 15
 ClientAliveCountMax 3
-Banner /etc/issue.net
+Banner /etc/ssh/questlog-banner
 ```
 
-Dodatkowo `sudo chmod 600 /etc/ssh/sshd_config` (CIS 5.1.1). Wycofanie: usuń plik, przywróć tryb `644` i przeładuj `ssh.service`.
+Plik `/etc/ssh/questlog-banner` zawiera tylko `Authorized access only. Connections are logged.`, bez wersji systemu. Dodatkowo `sudo chmod 600 /etc/ssh/sshd_config` (CIS 5.1.1). Wycofanie: usuń plik, przywróć tryb `644` i przeładuj `ssh.service`.
 
 ### rpcbind i czyszczenie starych pakietów
 
 `rpcbind` jest potrzebny tylko do NFS, a na VM nie ma montowań NFS (CIS 2.1.12). Wyłączenie: `sudo systemctl disable --now rpcbind.socket rpcbind.service && sudo systemctl mask rpcbind.socket rpcbind.service`. Wycofanie: `unmask` i `enable --now`.
 
-STIG UBTU-24-700320 wymaga, żeby `unattended-upgrades` usuwało nieużywane pakiety. W `/etc/apt/apt.conf.d/50unattended-upgrades` ustaw `Unattended-Upgrade::Remove-Unused-Dependencies "true";` i `Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";`.
+STIG UBTU-24-700320 wymaga, żeby `unattended-upgrades` usuwało nieużywane pakiety. W `/etc/apt/apt.conf.d/50unattended-upgrades` ustaw `Unattended-Upgrade::Remove-Unused-Dependencies "true";` i `Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";`. Kopia oryginału jest w `/root/50unattended-upgrades.pre-l8`.
 
 ## Co sprawdzić w panelu Oracle Cloud
 
@@ -260,7 +266,7 @@ Odczyt wykonaliśmy 2 grudnia 2026 przez OCI CLI (Frankfurt). Wyniki są w ostat
 
 | Gdzie w panelu | Czego oczekujemy | Co zapisać jako dowód | Wynik |
 | --- | --- | --- | --- |
-| Compute → Instances → app1/app2 → Attached VNICs oraz Networking → VCN → NSG i Security Lists | Dostęp SSH tylko z zatwierdzonych adresów lub bastionu. Brak szerokiej reguły obejmującej SSH | Przypisania kart sieciowych, podsieci i wszystkie odpowiednie reguły ze źródłami | PASS. Obie VM w jednej podsieci z `nsg-app`. SSH dopuszczają tylko 2 adresy `/32` w Default Security List (dom i uczelnia). Reguła SSH w `nsg-app` ma adres prywatny `192.168.100.87/32`, który nic nie przepuszcza, do usunięcia |
+| Compute → Instances → app1/app2 → Attached VNICs oraz Networking → VCN → NSG i Security Lists | Dostęp SSH tylko z zatwierdzonych adresów lub bastionu. Brak szerokiej reguły obejmującej SSH | Przypisania kart sieciowych, podsieci i wszystkie odpowiednie reguły ze źródłami | PASS. Obie VM w jednej podsieci z `nsg-app`. SSH dopuszczają tylko 2 adresy `/32` w Default Security List (dom i uczelnia). Reguła SSH w `nsg-app` ma adres prywatny `192.168.100.87/32`, który nic nie przepuszcza. Do usunięcia w panelu |
 | Networking → Load Balancers → Backend Sets oraz reguły load balancera i obu VM | Port 80 na VM dostępny dla load balancera. Oba serwery sprawne. Brak publicznego dostępu do portu 5000 aplikacji i bazy | Port i stan obu serwerów, reguły wejścia VM i wyjścia load balancera oraz porównanie z `DOCKER_PORTS` | PASS. Backend set: `10.0.0.63:80` i `10.0.0.183:80`, stan OK, kontrola `GET /api/health`. `nsg-app` przyjmuje port 80 tylko z `nsg-lb`. Bezpośrednie połączenie z internetu na port 80 VM kończy się timeoutem |
 | Networking → Load Balancers → Listeners oraz wszystkie przypisane NSG i Security Lists | Ruch HTTPS na port 443 jest ograniczony do aktualnych zakresów Cloudflare zgodnie z L7. Pozostałe porty mają uzasadniony zakres | Ustawienia portów i reguły po porównaniu z listą Cloudflare | PASS. Listener 443 (TLS 1.2 i 1.3, certyfikat Cloudflare Origin CA) i 80 z przekierowaniem na HTTPS. `nsg-lb` przyjmuje 443 tylko z 15 zakresów, identycznych z cloudflare.com/ips-v4 z 2.12.2026. Load balancer nie ma IPv6 |
 | Identity & Security → Policies oraz Identity Domains → Groups / Dynamic Groups | Konta mają tylko potrzebne uprawnienia w odpowiednim zakresie zasobów | Zasady i przypisania grup po zamaskowaniu identyfikatorów | PASS. Jedna polityka `ALLOW GROUP Administrators to manage all-resources IN TENANCY`, w grupie 1 użytkownik. Brak grup dynamicznych z uprawnieniami |
