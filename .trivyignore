@@ -4,3 +4,8 @@
 # golang.org/x/net/html w binarce Caddy (DoS przy parsowaniu HTML). Brak wydania Caddy z poprawką
 # (2.11.9 to najnowsza), a nasz Caddyfile nie parsuje HTML (brak templates), tylko serwuje pliki i proxy.
 CVE-2026-78661 exp:2027-01-31
+
+# github.com/klauspost/compress/zstd w binarce Caddy (DoS przy dekompresji spreparowanych danych zstd).
+# Najnowsze wydanie Caddy (2.11.9) ma wersję 1.20.1, poprawka (1.20.2) jest tylko w niewydanym masterze.
+# Caddyfile używa `encode zstd gzip` wyłącznie do kompresji odpowiedzi i nie dekompresuje zstd od klientów.
+CVE-2026-116591 exp:2027-01-31
