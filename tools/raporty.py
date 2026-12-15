@@ -2,6 +2,7 @@
 
 Uruchom z katalogu głównego repo: python3 tools/raporty.py
 """
+import os
 import shutil
 
 from reportlab.lib.colors import HexColor, white
@@ -12,10 +13,16 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-S = "/System/Library/Fonts/Supplemental/"
-for name, f in {"R": "Arial", "B": "Arial Bold", "I": "Arial Italic", "G": "Georgia Bold",
-                "GI": "Georgia Italic", "M": "Courier New"}.items():
-    pdfmetrics.registerFont(TTFont(name, f"{S}{f}.ttf"))
+if os.path.isdir("/System/Library/Fonts/Supplemental/"):
+    S = "/System/Library/Fonts/Supplemental/"
+    FONTS = {"R": "Arial.ttf", "B": "Arial Bold.ttf", "I": "Arial Italic.ttf", "G": "Georgia Bold.ttf",
+             "GI": "Georgia Italic.ttf", "M": "Courier New.ttf"}
+else:
+    S = "C:/Windows/Fonts/"
+    FONTS = {"R": "arial.ttf", "B": "arialbd.ttf", "I": "ariali.ttf", "G": "georgiab.ttf",
+             "GI": "georgiai.ttf", "M": "cour.ttf"}
+for name, f in FONTS.items():
+    pdfmetrics.registerFont(TTFont(name, f"{S}{f}"))
 pdfmetrics.registerFontFamily("R", normal="R", bold="B", italic="I", boldItalic="B")
 
 INK, GREY, GOLD = HexColor("#1b2230"), HexColor("#6b7280"), HexColor("#8a6d1f")
@@ -77,7 +84,7 @@ def header(subtitle, rows):
             info]
 
 
-def build(path, label, story):
+def build(path, label, story, pages=2):
     def frame(c, doc):
         c.saveState()
         c.setStrokeColor(RULE)
@@ -97,7 +104,7 @@ def build(path, label, story):
     doc = SimpleDocTemplate(path, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm,
                             bottomMargin=18 * mm, title=f"QuestLog — raport {label}", author="QuestLog")
     doc.build(story, onFirstPage=frame, onLaterPages=frame)
-    assert doc.page <= 2, f"{path}: {doc.page} stron (limit 2)"
+    assert doc.page <= pages, f"{path}: {doc.page} stron (limit {pages})"
 
 
 # --------------------------------------------------------------------------- L1
@@ -572,6 +579,208 @@ def l8():
     ]
 
 
+# --------------------------------------------------------------------------- L9
+def l9():
+    high = f'<font name="B" color="{SEV["CRITICAL"]}">Wysoka</font>'
+    mid = f'<font name="B" color="{SEV["WARN"]}">Średnia</font>'
+    crit = f'<font name="B" color="{SEV["CRITICAL"]}">Krytyczna</font>'
+    low = f'<font name="B" color="{SEV["OK"]}">Niska</font>'
+    return [
+        *header("Audyt wewnętrzny, pentest i skan DAST aplikacji QuestLog", [
+            ("Zespół", TEAM),
+            ("Środowisko", "OCI: app1 = questlog-networking, app2 = questlog-2, Ubuntu 24.04.5 LTS ARM64, "
+             "Docker 29.1.3"),
+            ("Metodyka", "White box: SSH, Lynis 3.0.9, przegląd kodu, skan CVE (OSV.dev, npm audit) i pentest "
+             "PT-01 do PT-05 za zgodą operatora. Black box: OWASP ZAP 2.17.1 i pentest produkcji https://questlog.com.pl"),
+            ("Data", "11 grudnia 2026 · wersja 1.0")]),
+
+        section("01", "Cel i zakres"),
+        P("Sprawdziliśmy, jak zabezpieczenia z L6 i L7 wypadają w prawdziwym audycie: konfiguracja hostów i CI/CD, kod "
+          "aplikacji, zależności oraz aktywny skan z zewnątrz na działającej produkcji."),
+
+        section("02", "Kluczowe liczby"),
+        table(["Metryka", "Wartość"], [
+            ["Znaleziska konfiguracji i infrastruktury (F-xx)", "10 (1 wysoka, 3 średnie, 4 niskie, 2 info)"],
+            ["Znaleziska z przeglądu kodu (A-xx)", "8 (2 średnie, 5 niskich, 1 info)"],
+            ["Znaleziska ze skanu CVE (C-xx)", "3 (2 średnie, 1 niska)"],
+            ["Indeks utwardzenia Lynis 3.0.9", "app1: 56/100, app2: 60/100"],
+            ["Scenariusze pentestu (PT-01 do PT-05)", "5 (PT-01 do PT-05)"],
+            ["Skan DAST (ZAP 2.17.1, 8 adresów URL)", "0 High, 1 Medium, 1 Low, 4 Informational"],
+            ["Pentest produkcji (P-xx)", "8 (1 krytyczna, 1 średnia, 6 niskich)"],
+        ], [86, 88]),
+
+        section("03", "Najważniejsze znaleziska audytu wewnętrznego"),
+        table(["ID", "Znalezisko", "Waga"], [
+            ["F-01", "Runner CI (gha) ma uprawnienia równoważne rootowi i czyta sekrety produkcyjne",
+             high],
+            ["F-04", "Połączenie z bazą Neon (sslmode=require) nie weryfikuje certyfikatu, możliwy MITM",
+             mid],
+            ["F-02", "Kontenery mają dostęp do IMDS OCI i nieograniczone wyjście do Internetu",
+             mid],
+            ["F-03", "Zaległy restart (jądro, libc, dbus) i brak poprawki patch na app1",
+             mid],
+            ["A-01<br/>A-02", "Blokada konta i rate limiting w pamięci procesu: DoS konta, limit efektywnie wyższy "
+             "niż nominalny", mid],
+            ["C-01", "Nieaktualny openssl w obrazie backendu (DSA-6682-1)", mid],
+            ["C-03", "Caddy/Go z 13 CVE typu DoS w stdlib i modułach, osiągalność niezbadana",
+             mid],
+        ], [16, 138, 20]),
+        Spacer(1, 2),
+        P("Pozostałe znaleziska niskie i informacyjne: sekrety w zmiennych środowiska kontenera (F-05), "
+          "ten sam klucz SSH na wszystkich kontach i VM (F-06), kontener Suricaty słabiej utwardzony niż aplikacja "
+          "(F-07), brak auditd i krótka retencja logów (F-08), ustawienia domyślne Dockera i jądra odbiegające od CIS "
+          "(F-09), zbędne pliki repo na produkcji, czyli users.txt i seed.sql (F-10, seed faktycznie trafił na produkcję, patrz P-01), enumeracja e-maili (A-03), JWT "
+          "bez wymaganych claimów (A-04), brak walidacji typu JSON (A-05), surowy login w logu (A-06), konfiguracja "
+          "nie „fail-closed” (A-07), drobne uwagi (paginacja komentarzy, HSTS, pytest w obrazie, A-08) "
+          "oraz podatne vite i esbuild, tylko w środowisku dev (C-02).", small),
+
+        section("04", "F-01: runner CI z uprawnieniami roota (priorytet 1)"),
+        P(f"Dowód (PT-01): runner działa jako {code('gha')} w grupie {code('docker')} i jest właścicielem "
+          f"{code('/opt/questlog/tools/.env')} (SECRET_KEY i DATABASE_URL jawnym tekstem). Job na runnerze odczytał "
+          f"zmienne kontenerów i zamontował system plików hosta jako root. <b>Wpływ:</b> każdy, kto ma prawo zapisu do "
+          "repozytorium, może przejąć bazę, podrabiać JWT i przejąć VM. Ochrona środowiska GitHub tu nie pomaga, bo "
+          "sekrety leżą na dysku runnera.", small),
+        *bullets(["Usunąć gha z grupy docker, wdrażać przez skrypt z białej listy sudo, .env jako root:root 600.",
+                  "Użyć runnerów efemerycznych (--ephemeral) albo modelu pull z podpisanym obrazem i wymagać review PR "
+                  "od innej osoby."]),
+
+        section("05", "Wyniki Lynis 3.0.9"),
+        table(["Parametr", "app1 (questlog-networking)", "app2 (questlog-2)"], [
+            ["Hardening index", "56 / 100", "60 / 100"],
+            ["Testy / pluginy", "260, 1 aktywny", "260, 1 aktywny"],
+            ["Firewall / malware", "firewall aktywny, brak skanera malware", "firewall aktywny, brak skanera malware"],
+            ["Moduły", "Security audit [V], Vulnerability scan [V], Compliance [?]",
+             "Security audit [V], Vulnerability scan [V], Compliance [?]"],
+            ["Przyczyna różnicy", "brak poprawki patch i inne zaległe aktualizacje (F-03)",
+             "czeka tylko na restart po aktualizacji jądra"],
+        ], [36, 69, 69]),
+
+        section("06", "Skan DAST: OWASP ZAP 2.17.1 na produkcji"),
+        table(["Alert", "Ryzyko", "CWE", "Instancje"], [
+            ["Proxy Disclosure (TRACE, OPTIONS i TRACK ujawniają serwer proxy, cloudflare)",
+             f'<font name="B" color="{SEV["WARN"]}">Medium</font>', "CWE-204", "systemic (5 URL)"],
+            ["Cross-Origin-Embedder-Policy Header Missing or Invalid",
+             f'<font name="B" color="{SEV["OK"]}">Low</font>', "CWE-693", "4"],
+            ["Modern Web Application (SPA bez linków, tylko skrypty)", "Info", "brak", "4"],
+            ["Re-examine Cache-control Directives, Retrieved from Cache, Storable and Cacheable Content",
+             "Info", "brak", "4, 5, systemic"],
+        ], [96, 24, 24, 30]),
+        Spacer(1, 2),
+        P("Na działającej produkcji nie ma alertów High ani Critical, co zgadza się z wynikami ZAP baseline w pipeline "
+          "z L6. Do poprawy zostają dwie rzeczy: wyłączenie metod TRACE, OPTIONS i TRACK na originie oraz nagłówek "
+          "Cross-Origin-Embedder-Policy: require-corp. Skan ZAP jest pasywny i bez logowania, więc widzi tylko publiczne "
+          "strony i nagłówki. Podatności aplikacji z sekcji 07 wykrył dopiero ręczny pentest.", small),
+
+        section("07", "Pentest black box produkcji"),
+        P("Osobny test https://questlog.com.pl wykonany 11 grudnia 2026 z kontami testowymi, obejmujący 33 endpointy. "
+          "Potwierdzono 8 znalezisk: 1 krytyczne, 1 średnie i 6 niskich. Testy były ograniczone i odwracalne, "
+          "utworzone wpisy i komentarze usunięto. Konta testowe zostały, bo aplikacja nie ma endpointu usuwania konta.",
+          small),
+        Spacer(1, 3),
+        table(["ID", "Waga", "Znalezisko", "Dowód"], [
+            ["P-01", crit, "Konta demo z publicznego repo działają na produkcji",
+             f"POST /api/auth/login z ada / Ada!2026 dał HTTP 200 i JWT, a token odczytał {code('/api/me/posts')}. "
+             f"Dane konta zgadzają się z {code('tools/seed.sql')}, więc seed trafił na produkcję. Sprawdzono 1 z 12 "
+             "par, konto zwykłego użytkownika."],
+            ["P-02", mid, "Rejestracja bez weryfikacji e-maila",
+             "5 z 5 kont dostało token w odpowiedzi 201 i mogło od razu korzystać z API. Endpointy weryfikacji, resetu "
+             "hasła i MFA zwracają 404."],
+            ["P-03", low, "JSON niebędący obiektem daje HTTP 500",
+             f"{code('[1,2,3]')}, {code('&quot;abc&quot;')} i {code('123')} na logowaniu i rejestracji: 4 z 4 dały 500. "
+             f"Przyczyna: {code('get_json(silent=True) or {}')}, potem {code('.get()')}."],
+            ["P-04", low, "Nieskuteczny rate limiting przy rejestracji i treściach, enumeracja kont",
+             f"Limity w Flask-Limiter istnieją, ale liczniki są w pamięci każdego workera ({code('memory://')}), "
+             "więc efektywny limit jest wielokrotnie wyższy. 38 z 38 żądań (rejestracja, posty, komentarze, głosy) "
+             "przeszło bez 429. Odpowiedź 409 lub 201 zdradza, czy login lub e-mail jest zajęty."],
+            ["P-05", low, "Niezwalidowany parametr page",
+             f"Wartości od ok. 5e17 w {code('GET /api/posts')} i {code('/api/me/posts')} dają HTTP 500 "
+             "(OverflowError)."],
+            ["P-06", low, "Blokada konta umożliwia DoS konta i enumerację loginów",
+             "Po 5 błędnych próbach konto jest blokowane na 15 min, także dla poprawnego hasła, a nieistniejące "
+             "loginy nigdy się nie blokują."],
+            ["P-07", low, "Głosowanie na własne treści",
+             "Autor może podbić swój wpis lub komentarz o +1."],
+            ["P-08", low, "Słaba polityka haseł",
+             f"Wymagana tylko długość 10 do 128 znaków, hasło {code('abcdefghij')} zostało przyjęte."],
+        ], [13, 21, 50, 90]),
+
+        Spacer(1, 3),
+        table(["ID", "OWASP Top 10:2021", "CWE", "CVSS v3.1"], [
+            ["P-01", "A07 Błędy identyfikacji i uwierzytelniania", "CWE-798", f"<b>9.8</b> {code('AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H')}"],
+            ["P-02", "A07 Błędy identyfikacji i uwierzytelniania", "CWE-345", f"<b>5.3</b> {code('AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N')}"],
+            ["P-03", "A03 Wstrzyknięcia (walidacja danych wejściowych)", "CWE-20, CWE-248", f"<b>5.3</b> {code('AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L')}"],
+            ["P-04", "A04 Niebezpieczne projektowanie", "CWE-307, CWE-204", f"<b>5.3</b> (6.4 w łańcuchu) {code('AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N')}"],
+            ["P-05", "A04 Niebezpieczne projektowanie", "CWE-754", f"<b>5.3</b> {code('AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L')}"],
+            ["P-06", "A07 Błędy identyfikacji i uwierzytelniania", "CWE-307, CWE-204", f"<b>5.3</b> (6.4 w łańcuchu) {code('AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L')}"],
+            ["P-07", "A04 Niebezpieczne projektowanie", "CWE-840", f"<b>4.3</b> {code('AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:L/A:N')}"],
+            ["P-08", "A07 Błędy identyfikacji i uwierzytelniania", "CWE-521", f"<b>3.7</b> {code('AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N')}"],
+        ], [13, 52, 28, 81]),
+
+        section("08", "Scenariusze pentestu"),
+        table(["ID", "Cel weryfikacji"], [
+            ["PT-01", "Łańcuch PR, runner, sekrety, root (F-01)"],
+            ["PT-02", "Uprawnienia tokenu IMDS i polityki IAM w OCI (F-02)"],
+            ["PT-03", "Przechwycenie ruchu do bazy przy sslmode=require, środowisko lustrzane (F-04)"],
+            ["PT-04", "Rozproszony limit logowania i DoS przez blokadę konta (A-01, A-02)"],
+            ["PT-05", "Osiągalność DoS w Caddy/Go, govulncheck (C-03)"],
+        ], [16, 158]),
+        section("09", "Zalecenia z audytu wewnętrznego"),
+        table(["Priorytet", "Znalezisko", "Zalecenie"], [
+            ["<b>1</b>", "F-01", "Usunąć gha z grupy docker, wdrażać przez skrypt z białej listy sudo, .env jako "
+             "root:root 600, chmod 600 na plikach runnera. Runnery efemeryczne albo model pull z podpisanym obrazem, "
+             "review PR od innej osoby."],
+            ["<b>2</b>", "F-02", f"W łańcuchu DOCKER-USER zablokować {code('169.254.0.0/16')} i nowe połączenia "
+             f"wychodzące z kontenerów poza pulą Neon i DNS, zapisać {code('netfilter-persistent save')}. Sprawdzić "
+             "Dynamic Groups i Policies w konsoli OCI."],
+            ["<b>3</b>", "F-03", f"Restart rolling (app1, weryfikacja w LB, app2), Automatic-Reboot z przesuniętym "
+             f"oknem, monitoring {code('apt list --upgradable')}."],
+            ["<b>4</b>", "F-04", f"{code('sslmode=verify-full&amp;sslrootcert=system')}, osobne konto do migracji DDL, "
+             "konto aplikacji tylko z DML."],
+            ["<b>8</b>", "C-01, C-03", "Przebudować obrazy (openssl 3.5.10, Go 1.27.5 lub nowszy), cykliczny skan "
+             "Trivy i OSV w CI."],
+            ["<b>9</b>", "A-01, A-02", "Limit per (konto, IP) z progresywnym opóźnieniem, zawsze 401 po pełnym "
+             "hashowaniu, liczniki w Redis albo limity w Cloudflare."],
+            ["bez numeru", "F-05, F-10", f"Compose {code('secrets:')}, usunąć users.txt i seed.sql z produkcji."],
+            ["bez numeru", "F-06, F-07", "AllowUsers, bez forwardingu, osobne klucze, wyłączyć konto opc. Suricata: "
+             "no-new-privileges, obraz przypięty digestem, rotacja eve.json."],
+            ["bez numeru", "F-08", "auditd i AIDE, eksport logów poza VM, skaner malware (ClamAV, rkhunter)."],
+            ["bez numeru", "F-09", "daemon.json wg CIS, sysctl, blokada modułów sieciowych, uprawnienia cron."],
+            ["bez numeru", "A-03, A-06, A-07", "Weryfikacja e-maila, hash loginu w logach, APP_ENV domyślnie "
+             "produkcyjne."],
+            ["bez numeru", "A-04", "Wymagane claimy w JWT, ponawianie wylogowania, rozważyć cookie HttpOnly."],
+            ["bez numeru", "A-05, A-08, C-02", "Walidacja JSON, limit page i głębokości komentarzy, HSTS "
+             "includeSubDomains, bez pytest w obrazie, aktualizacja vite i esbuild."],
+        ], [22, 28, 124]),
+        Spacer(1, 2),
+        P("Odniesienia: OWASP CICD-SEC-4 i CICD-SEC-5, CIS Docker v1.9.0. Zalecenia do P-01 do P-08 są w tabeli "
+          "w sekcji 07.", small),
+        section("10", "Zalecenia z pentestu black box"),
+        table(["Priorytet", "Znalezisko", "Zalecenie"], [
+            ["<b>1</b>", "P-01", "Zmienić hasła 12 opublikowanych kont demo lub usunąć te konta, usunąć dane demo ze "
+             "ścieżki seed na produkcji i z publicznego repo, zablokować start aplikacji z domyślnymi poświadczeniami."],
+            ["<b>2</b>", "P-04", "Limity per IP, konto i endpoint na wspólnym magazynie (Redis), odpowiedź 429 z "
+             "Retry-After, CAPTCHA przy rejestracji, jednolity komunikat („sprawdź skrzynkę e-mail”)."],
+            ["<b>3</b>", "P-02", "Podpisany link weryfikacyjny z ograniczonym czasem ważności, pełne funkcje konta "
+             "dopiero po weryfikacji, limit ponownych wysyłek."],
+            ["<b>4</b>", "P-08", "Minimum 12 znaków, sprawdzanie wycieków (HIBP, k-anonimowość) i lista popularnych "
+             "haseł zamiast reguł złożoności."],
+            ["<b>5</b>", "P-06", "Progresywne opóźnienie lub CAPTCHA zamiast twardej blokady, licznik konto + IP, "
+             "komunikaty nigdy nie ujawniające stanu blokady."],
+            ["<b>6</b>", "P-03, P-05", f"Sprawdzać, że body to {code('dict')} (inaczej 400), ogólna obsługa wyjątków "
+             f"z generycznym błędem JSON, {code('page')} ograniczone do zakresu 1 do max_pages."],
+            ["<b>7</b>", "P-07", "Odrzucać głosy, w których autor treści jest głosującym (403 lub 400)."],
+            ["<b>8</b>", "hardening", "HSTS z includeSubDomains i preload, usunięcie nagłówka Via na brzegu, "
+             "limit liczby sesji."],
+            ["operator", "konta testowe", "Usunąć z bazy konta testowe o id 16, 19, 22, 24, 26, 29 i 42 do 47 "
+             "(aplikacja nie ma endpointu usuwania konta)."],
+        ], [22, 28, 124]),
+        Spacer(1, 3),
+        P("Największe ryzyko leży w CI/CD (F-01) i w kontach demo działających na produkcji (P-01), umiarkowane w sieci i zależnościach (F-02 do F-04, C-01, C-03), "
+          "a logika aplikacji jest zabezpieczona dobrze. Potwierdził to zarówno audyt wewnętrzny, jak i skan DAST "
+          "z zewnątrz."),
+    ]
+
+
 if __name__ == "__main__":
     build("QuestLog_raport.pdf", "L1 · Wybór aplikacji do implementacji", l1())
     shutil.copy("QuestLog_raport.pdf", "tools/QuestLog_raport.pdf")
@@ -579,3 +788,4 @@ if __name__ == "__main__":
     build("QuestLog_raport_L6.pdf", "L6 · Bezpieczeństwo CI/CD", l6())
     build("QuestLog_raport_L7.pdf", "L7 · Elementy bezpieczeństwa", l7())
     build("QuestLog_raport_L8.pdf", "L8 · Zabezpieczenia infrastruktury", l8())
+    build("QuestLog_raport_L9.pdf", "L9 · Pentest i audyt bezpieczeństwa", l9(), pages=4)
