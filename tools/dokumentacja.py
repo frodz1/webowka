@@ -233,7 +233,7 @@ def final():
         Spacer_(3),
         P("<b>Audyt i pentest (L9, 11.12.2026):</b> 10 znalezisk konfiguracji (1 wysoka), 8 z kodu, 3 ze skanu CVE, Lynis 56 i 60 na 100; "
           "pentest black box produkcji (33 endpointy): 8 znalezisk, w tym 1 krytyczne. Największe ryzyko: runner CI z prawami zbliżonymi do roota (F-01) "
-          "i konta demo działające na produkcji (P-01, CVSS 9.8). Obie luki i poprawki w kodzie wdrożono 18.12.2026 (PR #28); "
+          "i konta demo działające na produkcji (P-01, CVSS 9.8). Obie luki, poprawki w kodzie i F-04 wdrożono 18.12.2026 (PR #28); "
           "attack-demo.sh na produkcji: 15 PASS, 0 FAIL."),
         Spacer_(3),
         table(["ID", "Znalezisko", "Stan 18.12.2026", "Naprawa"], [
@@ -242,7 +242,7 @@ def final():
             ["P-05", "page ≈ 5e17 → HTTP 500", FIXED + " (→ 200)", "page ograniczone do 1…pages"],
             ["P-07, P-08", "głos na własne treści; hasło „abcdefghij”", FIXED, "403 dla autora; min. 12 znaków"],
             ["F-01", "runner gha w grupie docker, czyta sekrety", FIXED, "gha bez docker; sudo tylko na questlog-deploy; .env root 600"],
-            ["F-04", "Neon: sslmode=require bez weryfikacji certyfikatu", OPEN, "sslmode=verify-full w sekrecie DATABASE_URL"],
+            ["F-04", "Neon: sslmode=require bez weryfikacji certyfikatu", FIXED, "sslmode=verify-full + systemowe CA (test MITM: odrzucone)"],
             ["Trivy 18.12", "nowe CVE: Go w binarce Caddy, busybox w Alpine", FIXED, "Caddy z Go 1.27.5; obraz frontendu FROM scratch"],
         ], [14, 62, 52, 46]),
         Spacer_(3),
@@ -257,10 +257,10 @@ def final():
         ]),
         Spacer_(3),
         table(["Osoba", "Laboratoria", "Część"], [
-            ["Filip Rodziewicz", "L1, L3, L4, L5, L6", "pomysł i aplikacja, architektura, wdrożenie w OCI, CI/CD, bezpieczeństwo pipeline’u"],
+            ["Filip Rodziewicz", "L1, L3, L4, L5, L6", "pomysł i aplikacja, projekt architektury (z Kają), wdrożenie w OCI, CI/CD, bezpieczeństwo pipeline’u"],
             ["Wiktor Gruszczyński", "L2, L9", "implementacja aplikacji; pentest black box i skan DAST"],
             ["Kamil Sztabert", "L7, L9", "bezpieczeństwo kodu i środowiska; audyt wewnętrzny"],
-            ["Kaja Kamieniecka", "L8", "hardening kontenerów, VM i OCI (CIS, STIG)"],
+            ["Kaja Kamieniecka", "L3, L8", "projekt architektury (z Filipem), hardening kontenerów, VM i OCI (CIS, STIG)"],
         ], [36, 30, 108]),
         Spacer_(3),
         P("QuestLog przeszedł drogę od pomysłu do produkcji z automatycznym, podpisanym wdrożeniem i obroną warstwową. Każdy etap zabezpieczeń "

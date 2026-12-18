@@ -217,7 +217,7 @@ c.showPage()
 y = slide("Plan prezentacji", "3 części · 20 minut + pytania · każdy prezentuje swoje laboratoria")
 table_rows(y, [
     ("1. Dokumentacja", "co zawiera dokument projektowy, gdzie są skrypty", "Filip", "1,5 min", ACCENT),
-    ("2. System", "L1 aplikacja, L3–L4 architektura w OCI, L5–L6 CI/CD", "Filip", "6 min", ACCENT),
+    ("2. System", "L1 aplikacja, L3–L4 architektura w OCI (L3 z Kają), L5–L6 CI/CD", "Filip", "6 min", ACCENT),
     ("", "L2 implementacja i uruchomienie w Dockerze", "Wiktor", "1 min", AMBER),
     ("3. Ataki i zabezpieczenia", "L7 zabezpieczenia kodu i środowiska, L9 audyt", "Kamil", "3,5 min", TEAL),
     ("", "L8 hardening (CIS, STIG)", "Kaja", "2 min", LILAC),
@@ -280,7 +280,7 @@ c.showPage()
 
 # ---------------------------------------------------------------- 5. L3
 y = slide("L3. Projekt architektury", "load balancer · 2 instancje · baza zarządzana · domena z certyfikatem")
-who(FILIP, "L3", 1)
+who(f"{FILIP} i {KAJA}", "L3", 1)
 nodes = [("Klient", "przeglądarka", "HTTPS", SLATE), ("Cloudflare", "dodane w L7", "WAF, rate limit, DDoS", AMBER),
          ("Load balancer", "OCI, terminacja TLS", "health check co 10 s", ACCENT), ("app1 + app2", "Caddy → Flask", "AD-1 i AD-2", TEAL),
          ("Neon", "PostgreSQL", "pooler, Frankfurt", LILAC)]
@@ -432,7 +432,7 @@ y = cards(y, [
 ], h=96, size=9.5)
 table_rows(y + 4, [
     ("F-01 · wysoka", "runner CI (gha) w grupie docker ≈ root, czyta sekrety produkcyjne", "NAPRAWIONE 18.12", TEAL),
-    ("F-04 · średnia", "Neon: brak weryfikacji certyfikatu (MITM)", "sslmode=verify-full", AMBER),
+    ("F-04 · średnia", "Neon: brak weryfikacji certyfikatu (MITM)", "NAPRAWIONE 18.12", TEAL),
     ("F-02 · średnia", "kontenery: dostęp do IMDS i pełny egress", "DOCKER-USER, egress", AMBER),
 ], [66, 150, 548], rh=26, size=8.6)
 c.showPage()
@@ -511,7 +511,7 @@ for r in ["obrona warstwowa: kod, aplikacja, brzeg, sieć, host", "podpisane obr
 box(372, y - 128, 300, 136, white, AMBER, lw=1.6)
 text(390, y - 18, "Do zrobienia", 15, "B", AMBER)
 yy = y - 44
-for r in ["F-04: sslmode=verify-full do bazy", "P-02: weryfikacja e-maila",
+for r in ["F-02: egress i IMDS z kontenerów", "P-02: weryfikacja e-maila",
           "P-04, P-06: limity w Redisie", "runnery efemeryczne, review od 2. osoby"]:
     text(390, yy, "·  " + r, 9.8, "R", INK)
     yy -= 19
