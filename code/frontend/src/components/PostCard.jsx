@@ -16,20 +16,15 @@ export default function PostCard({ post, hideSnippet = false, children }) {
             </Link>
           )}
           {post.url && (
-            <span className="domain">
+            <a className="domain" href={post.url} target="_blank" rel="noopener noreferrer nofollow" title={post.url}>
               <LinkIcon />
               {domainOf(post.url)}
-            </span>
+            </a>
           )}
         </div>
         <h2 className="post-title">
-          {post.url ? (
-            <a href={post.url} target="_blank" rel="noopener noreferrer nofollow">
-              {post.title}
-            </a>
-          ) : (
-            <Link to={`/post/${post.id}`}>{post.title}</Link>
-          )}
+          {/* Tytuł zawsze prowadzi do wpisu; zewnętrzny link otwiera domena obok tagu. */}
+          <Link to={`/post/${post.id}`}>{post.title}</Link>
         </h2>
         {post.body && !hideSnippet && <p className="post-snippet">{post.body}</p>}
         <div className="meta">
