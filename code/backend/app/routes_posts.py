@@ -4,7 +4,7 @@ from . import config
 from .auth import current_user_id, login_required, optional_auth
 from .db import query, query_one
 from .extensions import limiter
-from .validation import ValidationError, post_fields
+from .validation import ValidationError, json_body, post_fields
 from .votes import apply_vote
 
 bp = Blueprint("posts", __name__, url_prefix="/api")
@@ -33,6 +33,8 @@ def fetch_posts(where="TRUE", params=None, sort="new", page=1):
     order = SORTS.get(sort, SORTS["hot"])
     per_page = config.PER_PAGE
     total = query_one(f"SELECT COUNT(*)::int AS n FROM posts p WHERE {where}", params)["n"]
+    pages = max(1, -(-total // per_page))
+    page = min(page, pages)
     params.update(limit=per_page, offset=(page - 1) * per_page)
     items = query(
         f"""SELECT * FROM ({POST_SELECT} WHERE {where}) AS t
@@ -42,7 +44,7 @@ def fetch_posts(where="TRUE", params=None, sort="new", page=1):
     return {
         "items": items,
         "page": page,
-        "pages": max(1, -(-total // per_page)),
+        "pages": pages,
         "total": total,
     }
 
@@ -82,7 +84,7 @@ def list_tags():
 @login_required
 def create_post():
     try:
-        fields = post_fields(request.get_json(silent=True) or {})
+        fields = post_fields(json_body())
     except ValidationError as exc:
         return jsonify(error=exc.message), 400
     row = query_one(
@@ -111,7 +113,7 @@ def update_post(post_id):
     if existing["author_id"] != g.user["id"]:
         return jsonify(error="Możesz edytować tylko własne wpisy."), 403
     try:
-        fields = post_fields(request.get_json(silent=True) or {})
+        fields = post_fields(json_body())
     except ValidationError as exc:
         return jsonify(error=exc.message), 400
     query(

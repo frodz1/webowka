@@ -1,6 +1,7 @@
-from flask import g, jsonify, request
+from flask import g, jsonify
 
 from .db import query_one
+from .validation import json_body
 
 VALUE_ERROR = "Wartość głosu musi wynosić 1, -1 lub 0 (cofnięcie głosu)."
 
@@ -8,11 +9,14 @@ VALUE_ERROR = "Wartość głosu musi wynosić 1, -1 lub 0 (cofnięcie głosu)."
 def apply_vote(target_column, target_id):
     """Zapisuje głos bieżącego użytkownika (+1, -1 lub 0 = cofnięcie) i zwraca nowy wynik."""
     assert target_column in ("post_id", "comment_id")
-    value = (request.get_json(silent=True) or {}).get("value")
+    value = json_body().get("value")
     if isinstance(value, bool) or value not in (1, -1, 0):
         return jsonify(error=VALUE_ERROR), 400
 
     uid = g.user["id"]
+    table = "posts" if target_column == "post_id" else "comments"
+    if value and query_one(f"SELECT 1 AS x FROM {table} WHERE id = %s AND author_id = %s", (target_id, uid)):
+        return jsonify(error="Nie można głosować na własne treści."), 403
     if value == 0:
         query_one(f"DELETE FROM votes WHERE user_id = %s AND {target_column} = %s RETURNING 1 AS x", (uid, target_id))
     else:

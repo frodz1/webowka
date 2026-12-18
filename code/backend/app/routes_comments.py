@@ -1,9 +1,9 @@
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, g, jsonify
 
 from .auth import current_user_id, login_required, optional_auth
 from .db import query, query_one
 from .extensions import limiter
-from .validation import ValidationError, clean_str
+from .validation import ValidationError, clean_str, json_body
 from .votes import apply_vote
 
 bp = Blueprint("comments", __name__, url_prefix="/api")
@@ -30,7 +30,7 @@ def fetch_comment(comment_id):
 
 
 def _body():
-    return clean_str(request.get_json(silent=True) or {}, "body", required=True, max_len=5000, label="treść")
+    return clean_str(json_body(), "body", required=True, max_len=5000, label="treść")
 
 
 @bp.get("/posts/<int:post_id>/comments")
@@ -57,7 +57,7 @@ def create_comment(post_id):
     except ValidationError as exc:
         return jsonify(error=exc.message), 400
 
-    parent_id = (request.get_json(silent=True) or {}).get("parent_id")
+    parent_id = json_body().get("parent_id")
     if parent_id is not None:
         parent = None
         if isinstance(parent_id, int) and not isinstance(parent_id, bool):

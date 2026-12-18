@@ -1,0 +1,44 @@
+#!/bin/sh
+# Wdrożenie QuestLog na VM (poprawka F-01 z L9). Runner gha nie jest w grupie docker:
+# przez sudo może uruchomić tylko ten skrypt. Skrypt, konfiguracja i sekrety należą do roota:
+#   /usr/local/sbin/questlog-deploy, /etc/questlog/{docker-compose.cloud.yml,suricata/,cosign.pub,.env}
+#
+# Użycie (pipeline):  printf '%s\n%s\n' "$DATABASE_URL" "$SECRET_KEY" | sudo -n questlog-deploy <sha>
+# Ręczny redeploy lub rollback przez admina (sekrety bez zmian):  sudo questlog-deploy <sha> </dev/null
+#
+# ponytail: compose, reguły Suricaty i cosign.pub nie przychodzą z gita (gha mógłby je podmienić
+# i dostać roota). Po ich zmianie w repo admin kopiuje je do /etc/questlog po review.
+set -eu
+
+SHA=${1:-}
+printf '%s' "$SHA" | grep -Eqx '[0-9a-f]{40}' || { echo "użycie: questlog-deploy <sha commita, 40 znaków hex>" >&2; exit 2; }
+DIR=/etc/questlog
+ENV=$DIR/.env
+umask 077
+
+DB=
+KEY=
+IFS= read -r DB || true
+IFS= read -r KEY || true
+case "$DB$KEY" in *\'*) echo "sekret zawiera apostrof" >&2; exit 1 ;; esac
+
+# Tylko obrazy podpisane w CI kluczem, którego gha nie może podmienić.
+for s in backend frontend; do
+  cosign verify --key "$DIR/cosign.pub" "ghcr.io/frodz1/questlog-$s:$SHA" >/dev/null
+done
+
+{
+  # Zachowaj pozostałe ustawienia (np. WEB_CONCURRENCY); puste stdin = stare sekrety.
+  awk -v d="${DB:+1}" -v k="${KEY:+1}" \
+    '!(/^IMAGE_TAG=/ || (d && /^DATABASE_URL=/) || (k && /^SECRET_KEY=/))' "$ENV" 2>/dev/null || true
+  if [ -n "$DB" ]; then printf "DATABASE_URL='%s'\n" "$DB"; fi
+  if [ -n "$KEY" ]; then printf "SECRET_KEY='%s'\n" "$KEY"; fi
+  printf 'IMAGE_TAG=%s\n' "$SHA"
+} >"$ENV.new"
+mv "$ENV.new" "$ENV"
+
+docker compose -f "$DIR/docker-compose.cloud.yml" pull --quiet
+docker compose -f "$DIR/docker-compose.cloud.yml" up -d
+curl -fsS --retry 30 --retry-all-errors --retry-delay 2 http://localhost/api/health >/dev/null
+docker image prune -af --filter "until=24h" >/dev/null
+echo "wdrożono $SHA"

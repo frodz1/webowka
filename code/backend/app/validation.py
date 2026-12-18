@@ -1,5 +1,7 @@
 import re
 
+from flask import abort, request
+
 from . import config
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,32}$")
@@ -12,6 +14,16 @@ class ValidationError(Exception):
     def __init__(self, message):
         super().__init__(message)
         self.message = message
+
+
+def json_body():
+    """Body żądania jako słownik; inny JSON (lista, liczba, tekst) = 400 zamiast 500 (P-03)."""
+    data = request.get_json(silent=True)
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        abort(400, description="Treść żądania musi być obiektem JSON.")
+    return data
 
 
 def clean_str(data, key, required=False, max_len=None, min_len=0, label=None):

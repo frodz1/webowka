@@ -19,7 +19,7 @@ def login(client, password, name="anna"):
 
 
 def test_password_length_bounds(client):
-    short = client.post("/api/auth/register", json={"username": "bob", "email": "b@y.pl", "password": "123456789"})
+    short = client.post("/api/auth/register", json={"username": "bob", "email": "b@y.pl", "password": "abcdefghijk"})
     assert short.status_code == 400
     long = client.post("/api/auth/register", json={"username": "bob", "email": "b@y.pl", "password": "x" * 129})
     assert long.status_code == 400
@@ -112,3 +112,41 @@ def test_production_requires_strong_secret(monkeypatch):
         create_app()
     monkeypatch.setattr(config, "SECRET_KEY", "x" * 32)
     create_app()
+
+
+# ---- poprawki po pentestcie L9 (P-03, P-05, P-07)
+
+@pytest.mark.parametrize("url", ["/api/auth/login", "/api/auth/register"])
+@pytest.mark.parametrize("body", ["[1, 2, 3]", "5", '"tekst"', "null"])
+def test_non_object_json_is_400(client, url, body):
+    res = client.post(url, data=body, content_type="application/json")
+    assert res.status_code in (400, 401), res.status_code  # null = brak danych → zwykła walidacja
+
+
+def test_non_object_json_on_protected_endpoints(client, register):
+    a, _ = register()
+    for url in ["/api/posts", "/api/posts/1/comments"]:
+        assert client.post(url, data="[1]", content_type="application/json", headers=a).status_code in (400, 404)
+    post = client.post("/api/posts", json={"title": "Tytuł", "body": "x"}, headers=a).get_json()["post"]
+    for method, url in [("post", f"/api/posts/{post['id']}/vote"), ("put", f"/api/posts/{post['id']}"),
+                        ("post", f"/api/posts/{post['id']}/comments")]:
+        res = getattr(client, method)(url, data="[1]", content_type="application/json", headers=a)
+        assert res.status_code == 400, (url, res.status_code)
+
+
+def test_huge_page_number_is_clamped(client):
+    for page in ["999999999999999999", "9" * 400]:
+        res = client.get(f"/api/posts?page={page}")
+        assert res.status_code == 200
+        assert res.get_json()["page"] == 1
+
+
+def test_cannot_vote_on_own_content(client, register):
+    a, _ = register()
+    b, _ = register()
+    post = client.post("/api/posts", json={"title": "Tytuł", "body": "x"}, headers=a).get_json()["post"]
+    comment = client.post(f"/api/posts/{post['id']}/comments", json={"body": "k"}, headers=a).get_json()["comment"]
+    for url in [f"/api/posts/{post['id']}/vote", f"/api/comments/{comment['id']}/vote"]:
+        assert client.post(url, json={"value": 1}, headers=a).status_code == 403
+        assert client.post(url, json={"value": 0}, headers=a).status_code == 200  # cofnięcie zawsze wolno
+        assert client.post(url, json={"value": 1}, headers=b).get_json()["score"] == 1
