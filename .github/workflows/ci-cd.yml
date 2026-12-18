@@ -109,12 +109,14 @@ jobs:
             container=$(docker compose -f tools/docker-compose.yml ps -q "$service")
             test "$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$container")" = true
             # Trzecia kolumna Uid to numer użytkownika, z którego uprawnień korzysta proces.
-            docker exec "$container" awk '
+            # Czytamy /proc procesu z hosta: obraz frontendu (scratch) nie ma powłoki ani awk.
+            pid=$(docker inspect --format '{{.State.Pid}}' "$container")
+            awk '
               /^Uid:/ { uid = $3 }
               /^NoNewPrivs:/ { no_new_privs = $2 }
               /^Cap(Eff|Prm|Bnd):/ && $2 ~ /^0+$/ { zero_caps++ }
               END { exit !(uid > 0 && no_new_privs == 1 && zero_caps == 3) }
-            ' /proc/1/status
+            ' "/proc/$pid/status"
           done
       - name: DAST (OWASP ZAP baseline)
         run: |
