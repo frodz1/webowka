@@ -1,7 +1,7 @@
 import datetime as dt
 
 import psycopg
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, g, jsonify
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import config
@@ -9,7 +9,7 @@ from .auth import login_required, make_token
 from .db import query, query_one
 from .extensions import limiter
 from .security_log import log_event
-from .validation import EMAIL_RE, USERNAME_RE, ValidationError, check_password, clean_str
+from .validation import EMAIL_RE, USERNAME_RE, ValidationError, check_password, clean_str, json_body
 
 DUMMY_HASH = generate_password_hash("nieistniejace-haslo")
 
@@ -28,7 +28,7 @@ def _user_payload(user):
 @bp.post("/register")
 @limiter.limit("10 per hour")
 def register():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     try:
         username = clean_str(data, "username", required=True, label="nazwa użytkownika")
         email = clean_str(data, "email", required=True, max_len=255, label="e-mail")
@@ -58,7 +58,7 @@ def register():
 @bp.post("/login")
 @limiter.limit("10 per minute")
 def login():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     login_name = str(data.get("login") or data.get("username") or "").strip()
     password = data.get("password") or ""
     user = query_one(

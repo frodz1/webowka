@@ -61,27 +61,29 @@ def test_post_requires_link_or_text(client, register):
 def test_voting_sum_change_and_undo(client, register):
     a, _ = register()
     b, _ = register()
+    c, _ = register()
     post = make_post(client, a)
     url = f"/api/posts/{post['id']}/vote"
 
-    assert client.post(url, json={"value": 1}, headers=a).get_json() == {"score": 1, "my_vote": 1}
+    assert client.post(url, json={"value": 1}, headers=c).get_json() == {"score": 1, "my_vote": 1}
     assert client.post(url, json={"value": 1}, headers=b).get_json()["score"] == 2
     assert client.post(url, json={"value": -1}, headers=b).get_json() == {"score": 0, "my_vote": -1}
     # powtórzony głos tego samego użytkownika nie dubluje się
     assert client.post(url, json={"value": -1}, headers=b).get_json()["score"] == 0
     assert client.post(url, json={"value": 0}, headers=b).get_json() == {"score": 1, "my_vote": None}
-    assert client.post(url, json={"value": 5}, headers=a).status_code == 400
+    assert client.post(url, json={"value": 5}, headers=c).status_code == 400
 
-    mine = client.get(f"/api/posts/{post['id']}", headers=a).get_json()["post"]
+    mine = client.get(f"/api/posts/{post['id']}", headers=c).get_json()["post"]
     assert mine["my_vote"] == 1 and mine["score"] == 1
 
 
 def test_sorting_and_tag_filter(client, register):
     a, _ = register()
     b, _ = register()
+    c, _ = register()
     first = make_post(client, a, title="Pierwszy", tag="gry")
     second = make_post(client, a, title="Drugi", tag="nauka")
-    client.post(f"/api/posts/{first['id']}/vote", json={"value": 1}, headers=a)
+    client.post(f"/api/posts/{first['id']}/vote", json={"value": 1}, headers=c)
     client.post(f"/api/posts/{first['id']}/vote", json={"value": 1}, headers=b)
 
     def titles(qs):
