@@ -165,14 +165,22 @@ case "$os_id" in
     fi ;;
 esac
 
-env_file=/opt/questlog/tools/.env
-env_ref='QuestLog, GitHub Actions production'
+# Od poprawki F-01 (L9) sekrety zapisuje tylko skrypt roota questlog-deploy.
+env_file=/etc/questlog/.env
+env_ref='QuestLog, L9 F-01'
 env_metadata=
 if [ -f "$env_file" ] && [ ! -L "$env_file" ]; then
   env_metadata=$(stat -c '%a %U' "$env_file" 2>/dev/null) || env_metadata=
 fi
 compare ENV_MODE 600 "${env_metadata%% *}" "$env_ref"
-compare ENV_OWNER gha "${env_metadata#* }" "$env_ref"
+compare ENV_OWNER root "${env_metadata#* }" "$env_ref"
+if [ -e /opt/questlog/tools/.env ]; then
+  result ENV_LEGACY FAIL 'brak starego .env w checkoucie runnera' 'istnieje /opt/questlog/tools/.env' "$env_ref"
+else
+  result ENV_LEGACY PASS 'brak starego .env w checkoucie runnera' 'brak' "$env_ref"
+fi
+gha_sudo=$(sudo -l -U gha 2>/dev/null | sed -n '/may run/,$p' | sed '1d; s/^ *//' | tr '\n' ';')
+compare GHA_SUDO '(root) NOPASSWD: /usr/local/sbin/questlog-deploy;' "$gha_sudo" "$env_ref"
 
 docker_local() {
   docker --host unix:///var/run/docker.sock "$@"
@@ -192,12 +200,12 @@ case "$socket_mode" in
 esac
 result DOCKER_SOCKET_MODE "$socket_status" '660 lub węższy tryb' "${socket_mode:-brak odczytu}" "$socket_ref"
 
-group_expected='tylko zatwierdzone konta, w tym runner gha'
-group_ref='CIS Docker v1.9.0, 1.1.2'
+group_expected='runner gha poza grupą docker (F-01), inni członkowie tylko zatwierdzeni'
+group_ref='CIS Docker v1.9.0, 1.1.2; L9 F-01'
 if group=$(getent group docker 2>/dev/null) && runner_groups=$(id -Gn gha 2>/dev/null); then
   case " $runner_groups " in
-    *' docker '*) group_status=MANUAL ;;
-    *) group_status=FAIL ;;
+    *' docker '*) group_status=FAIL ;;
+    *) [ -z "${group##*:}" ] && group_status=PASS || group_status=MANUAL ;;
   esac
   result DOCKER_GROUP "$group_status" "$group_expected" \
     "dodatkowi członkowie: ${group##*:}; grupy gha: $runner_groups" "$group_ref"

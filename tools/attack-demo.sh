@@ -6,8 +6,8 @@
 BASE=${1:-https://questlog.com.pl}
 LB_IP=${LB_IP:-138.2.185.106}
 pass=0; fail=0
-chk() { # opis, oczekiwany kod, faktyczny kod [, uwaga]
-  if [ "$2" = "$3" ]; then pass=$((pass+1)); r=PASS; else fail=$((fail+1)); r=FAIL; fi
+chk() { # opis, oczekiwany kod (lub kilka: 401/429), faktyczny kod [, uwaga]
+  if case "/$2/" in *"/$3/"*) true ;; *) false ;; esac; then pass=$((pass+1)); r=PASS; else fail=$((fail+1)); r=FAIL; fi
   printf '%-4s %-52s oczekiwano %-4s jest %-4s %s\n' "$r" "$1" "$2" "$3" "$4"
 }
 code() { curl -s -o /dev/null -m 10 -w '%{http_code}' "$@" || true; }
@@ -23,7 +23,7 @@ echo "-- Aplikacja"
 sqli='{"login":"'"'"' or '"'"'1'"'"'='"'"'1","password":"x"}'
 chk "SQLi w body logowania" 401 "$(login "$sqli")"
 chk "profil bez tokenu" 401 "$(code "$BASE/api/auth/me")"
-chk "konto demo ada / Ada!2026 (P-01)" 401 "$(login '{"login":"ada","password":"Ada!2026"}')" "(200 = konta demo na produkcji)"
+chk "konto demo ada / Ada!2026 (P-01)" 401/429 "$(login '{"login":"ada","password":"Ada!2026"}')" "(200 = konta demo na produkcji; 429 = konto zablokowane po próbach)"
 chk "JSON niebędący obiektem (P-03)" 400 "$(login '[1,2,3]')" "(500 = luka otwarta)"
 chk "page=999999999999999999 (P-05)" 200 "$(code "$BASE/api/posts?page=999999999999999999")" "(500 = luka otwarta)"
 
