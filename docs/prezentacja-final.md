@@ -12,7 +12,7 @@ Szczegóły poszczególnych etapów są też w raportach L1–L9 (`QuestLog_rapo
 
 ## Podział prezentacji (20 min + pytania)
 
-Trzy części zgodnie z wymaganiem: **dokumentacja → system → ataki i zabezpieczenia**. W każdej części ludzie mówią o swoich laboratoriach (Filip L1, L3–L6; Wiktor L2 i pentest L9; Kamil L7 i audyt L9; Kaja L8).
+Trzy części zgodnie z wymaganiem: **dokumentacja → system → ataki i zabezpieczenia**. W każdej części ludzie mówią o swoich laboratoriach (Filip L1, L3–L6; Kaja L3 z Filipem i L8; Wiktor L2 i pentest L9; Kamil L7 i audyt L9).
 
 | Część | Osoba | Slajdy | Czas | Co mówi |
 |---|---|---|---|---|
@@ -20,7 +20,7 @@ Trzy części zgodnie z wymaganiem: **dokumentacja → system → ataki i zabezp
 | 1. Dokumentacja | Filip | 3–4 | 1,5 min | Co jest w `QuestLog_dokumentacja.pdf` (6 sekcji, 3 schematy), paczka tgz ze skryptami, raporty L5–L9. |
 | 2. System | Filip | 5–6 (L1) | 1 min | Czym jest QuestLog, funkcje, model danych. |
 | | Wiktor | 7 (L2) | 1 min | 3 kontenery, `docker compose up`, seed, 32 testy. |
-| | Filip | 8–11 (L3–L6) | 5 min | L3 projekt (1), L4 budowa w OCI (1,5), L5 CI/CD (1,5), L6 skany przed → po (1). |
+| | Filip | 8–11 (L3–L6) | 5 min | L3 projekt (1, razem z Kają), L4 budowa w OCI (1,5), L5 CI/CD (1,5), L6 skany przed → po (1). |
 | 3. Ataki i zabezpieczenia | Kamil | 12–14 (L7) | 2 min | Kod: konta, sesje, limity, log, nagłówki. Środowisko: WAF, NSG, Suricata. |
 | | Kaja | 15–16 (L8) | 2 min | CIS Docker, CIS Ubuntu, STIG, OCI; audyt przed i po. |
 | | Kamil | 17 (L9) | 1,5 min | Audyt wewnętrzny: znaleziska F/A/C, Lynis, F-01, F-04. |
@@ -53,7 +53,7 @@ Stan skryptu na produkcji 18.12.2026: rano **12 PASS, 3 FAIL** (P-01, P-03, P-05
 | P-08 słabe hasło | **naprawione** | min. 12 znaków (backend i formularz), PR #28 |
 | F-01 runner CI ≈ root | **naprawione** | `gha` poza grupą docker; deploy przez `sudo /usr/local/sbin/questlog-deploy` (root); `.env`, compose i `cosign.pub` w `/etc/questlog` (root); stary `.env` skasowany |
 | Trivy: nowe CVE w Caddy/busybox | **naprawione** | Caddy 2.11.9 z Go 1.27.5 i x/net 0.64; obraz frontendu `FROM scratch` |
-| F-04 sslmode=verify-full | otwarte | zmienić sekret `DATABASE_URL` w GitHubie (env production), np. `sslmode=verify-full&sslrootcert=system` |
+| F-04 sslmode=verify-full | **naprawione** | sekret `DATABASE_URL`: `sslmode=verify-full&sslrootcert=/etc/ssl/certs/ca-certificates.crt`; test z obcym CA → „certificate verify failed” |
 | P-02, P-04, P-06 | otwarte (plan) | weryfikacja e-maila, limity w Redisie |
 
 Uwaga dla adminów: zmiana `tools/docker-compose.cloud.yml`, reguł Suricaty albo `cosign.pub` w repo **nie** trafia już sama na VM. Po review trzeba ją skopiować do `/etc/questlog` (komentarz w `tools/questlog-deploy`). To celowe: inaczej runner mógłby podmienić compose i znowu dostać roota.
