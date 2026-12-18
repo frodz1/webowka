@@ -26,3 +26,5 @@ docker compose up -d --build
 Aplikacja: http://localhost:8080 — szczegóły, dane demo i testy w [tools/README.md](tools/README.md).
 
 [Laboratorium L8 — hardening infrastruktury](docs/lab8-hardening.md)
+
+Dokumentacja końcowa i prezentacja: [QuestLog_dokumentacja.pdf](QuestLog_dokumentacja.pdf) · [Final-Questlog.pdf](Final-Questlog.pdf) · [questlog-deployment.tgz](questlog-deployment.tgz) · [scenariusz i lista zadań](docs/prezentacja-final.md) · pokaz ataków: `bash tools/attack-demo.sh`
